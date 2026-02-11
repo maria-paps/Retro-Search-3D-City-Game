@@ -1,0 +1,245 @@
+#version 330 core
+
+#define RESOLUTION vec2(1440, 1080)
+
+in vec4 vertex_position_cameraspace;
+in vec4 vertex_normal_cameraspace;
+in vec4 light_position_cameraspace;
+in vec4 light2_position_cameraspace;
+in vec2 vertex_UV;
+in vec4 vertex_position_lightspace;
+in vec4 vertex_position_lightspace2;
+
+uniform sampler2D shadowMapSampler;
+uniform sampler2D diffuseColorSampler;
+uniform sampler2D specularColorSampler;
+
+uniform int useTexture = 0;
+
+// light properties
+struct Light {
+    vec4 La;
+    vec4 Ld;
+    vec4 Ls;
+    vec3 lightPosition_worldspace;
+    float power;
+};
+uniform Light light;
+uniform Light light2;
+
+// materials
+struct Material {
+    vec4 Ka; 
+    vec4 Kd;
+    vec4 Ks;
+    float Ns; 
+};
+
+uniform Material mtl;
+
+out vec4 fragmentColor;
+
+void phong(float visibility);
+float ShadowCalculation(vec4 fragPositionLightspace);
+
+// Bayer matrix for ordered dithering
+const mat3 bayerMatrix = mat3(
+    vec3(1.0, 9.0, 3.0),
+    vec3(11.0, 5.0, 13.0),
+    vec3(7.0, 15.0, 4.0)
+);
+
+void main() { 
+    float shadow  = ShadowCalculation(vertex_position_lightspace);
+    float shadow2  = ShadowCalculation(vertex_position_lightspace2);
+
+    // Visibility to attenuate shadows
+    float visibility = 1.0f - shadow - shadow2;
+    phong(visibility);
+
+    // scanlines effect
+    float scanlineIntensity = 0.2;      // intensity of scanlines
+    float scanlineOffset = 0.0;         // offset
+    float scanlineThickness = 2.0;      // thickness of scanlines
+
+    // normalized screen space coordinates
+    vec2 uv = gl_FragCoord.xy / RESOLUTION.xy;
+        
+    vec2 dc = abs(0.5 - uv);
+    dc *= dc;
+    float warp = 1.0;
+
+    // warp on corners
+    uv.x -= 0.5;
+    uv.x *= 1.0 + (dc.y * (0.3 * warp)); 
+    uv.x += 0.5;
+    
+    uv.y -= 0.5; 
+    uv.y *= 1.0 + (dc.x * (0.4 * warp)); 
+    uv.y += 0.5;
+
+    // scanline pattern
+    float scanlineIndex = floor(gl_FragCoord.y / scanlineThickness);
+    float scanlineValue = mod(scanlineIndex + scanlineOffset, 2.0);
+
+    // definition of 8 colors
+    vec4 color1 = vec4(0.831, 0.384, 0.165, 1.0);
+    vec4 color2 = vec4(0.871, 0.537, 0.373, 1.0);
+    vec4 color3 = vec4(0.639, 0.231, 0.027, 1.0);
+    vec4 color4 = vec4(0.102, 0.341, 0.298, 1.0);
+    vec4 color5 = vec4(0.169, 0.439, 0.392, 1.0);
+    vec4 color6 = vec4(0.259, 0.525, 0.478, 1.0);
+    vec4 color7 = vec4(0.553, 0.741, 0.706, 1.0);
+    vec4 color8 = vec4(0.808, 0.902, 0.882, 1.0);
+    
+    // sample the original fragment color
+    vec4 originalColor = fragmentColor;
+    
+    // ordered dithering
+    float bayer = bayerMatrix[int(mod(gl_FragCoord.x, 3.0))][int(mod(gl_FragCoord.y, 3.0))];
+    float ditherAmount = 0.01 * (bayer - 0.5);
+
+    // add dithering to the fragment color
+    originalColor.rgb += ditherAmount;
+
+    // squared distance to each color
+    float dist1 = dot(originalColor - color1, originalColor - color1);
+    float dist2 = dot(originalColor - color2, originalColor - color2);
+    float dist3 = dot(originalColor - color3, originalColor - color3);
+    float dist4 = dot(originalColor - color4, originalColor - color4);
+    float dist5 = dot(originalColor - color5, originalColor - color5);
+    float dist6 = dot(originalColor - color6, originalColor - color6);
+    float dist7 = dot(originalColor - color7, originalColor - color7);
+    float dist8 = dot(originalColor - color8, originalColor - color8);
+
+    // color with minimum distance
+    float minDist = min(min(min(min(min(min(min(dist1, dist2), dist3), dist4), dist5), dist6), dist7), dist8);
+        
+    // transform fragment color to closest color
+    if (minDist == dist1) {
+        fragmentColor = color1;
+    } else if (minDist == dist2) {
+        fragmentColor = color2;
+    } else if (minDist == dist3) {
+        fragmentColor = color3;
+    } else if (minDist == dist4) {
+        fragmentColor = color4;
+    } else if (minDist == dist5) {
+        fragmentColor = color5;
+    } else if (minDist == dist6) {
+        fragmentColor = color6;
+    } else if (minDist == dist7) {
+        fragmentColor = color7;
+    } else {
+        fragmentColor = color8;
+    }
+
+    // apply scanline effect
+    if (uv.y > 1.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0) {
+        fragmentColor = vec4(0.0, 0.0, 0.0, 1.0);
+    } else {
+        vec3 finalColor = mix(fragmentColor.rgb, vec3(0.0), step(scanlineValue, scanlineIntensity));
+        fragmentColor = vec4(finalColor, 1.0);
+    }
+}
+
+/*
+void main() {   
+    float shadow  = ShadowCalculation(vertex_position_lightspace);
+    float shadow2  = ShadowCalculation(vertex_position_lightspace2);
+
+    float visibility = 1.0f - shadow - shadow2;
+    phong(visibility);
+}
+*/
+
+float ShadowCalculation(vec4 fragPositionLightspace) {
+    float shadow;
+
+    // Perspective devide to bring coordinates in range[-1, 1]
+    vec3 projCoords = fragPositionLightspace.xyz / fragPositionLightspace.w;
+
+    // Since the depth map values are in range[0, 1]
+    projCoords = 0.5 * projCoords  + 0.5;
+
+    // Sampling the closest point in this position from the depth map
+    float closestDepth = texture(shadowMapSampler, projCoords.xy).r; 
+
+    // Then we get the depth of the current vertex
+    float currentDepth = projCoords.z;
+
+    // Correcting the quantization problem
+    float bias = 0.005;
+    shadow = currentDepth - bias > closestDepth ? 1.0 : 0.0;
+    
+    shadow = 0.0;
+    vec2 depthMap_dimensions = textureSize(shadowMapSampler, 0);
+    vec2 texelSize = 1 / depthMap_dimensions;
+    for(int x = -1; x <= 1; x++ ){
+        for(int y = -1; y <= 1; y++ ){
+            float pcfDepth = texture(shadowMapSampler, projCoords.xy + vec2(x, y) * texelSize).r;
+            shadow += currentDepth - bias > pcfDepth ? 1.0 : 0.0;
+        }
+    }
+    shadow /= 10.0;
+    
+    if(projCoords.z > 1)
+        shadow = 0.0;
+    
+    return shadow;
+}
+
+
+void phong(float visibility) {
+   
+    vec4 _Ks = mtl.Ks;
+    vec4 _Kd = mtl.Kd;
+    vec4 _Ka = mtl.Ka;
+    float _Ns = mtl.Ns;
+
+    // use texture for materials
+    if (useTexture == 1) {
+        _Ks = vec4(texture(specularColorSampler, vertex_UV).rgb, 1.0);
+        _Kd = vec4(texture(diffuseColorSampler, vertex_UV).rgb, 1.0);
+        _Ka = vec4(0.05 * _Kd.rgb, _Kd.a);
+        _Ns = 10;
+    }
+    
+    // model ambient intensity (Ia)
+    vec4 Ia = light.La * _Ka;
+
+    // model diffuse intensity (Id)
+    vec4 N = normalize(vertex_normal_cameraspace); 
+    vec4 L = normalize(light_position_cameraspace - vertex_position_cameraspace);
+    float cosTheta = clamp(dot(N, L), 0, 1);
+    vec4 Id = light.Ld * _Kd * cosTheta;
+
+    // model specular intensity (Is)
+    vec4 R = reflect(-L, N);
+    vec4 E = normalize(-vertex_position_cameraspace);
+    float cosAlpha = clamp(dot(E, R), 0, 1);
+    float specular_factor = pow(cosAlpha, _Ns);
+    vec4 Is = light.Ls * _Ks * specular_factor;
+
+    //
+    vec4 Ia2 = light2.La * _Ka;
+    vec4 L2 = normalize(light2_position_cameraspace - vertex_position_cameraspace);
+    float cosTheta2 = clamp(dot(N, L2), 0, 1);
+    vec4 Id2 = light2.Ld * _Kd * cosTheta2;
+
+    vec4 R2 = reflect(-L2, N);
+    float cosAlpha2 = clamp(dot(E, R2), 0, 1);
+    float specular_factor2 = pow(cosAlpha2, _Ns);
+    vec4 Is2 = light2.Ls * _Ks * specular_factor2;
+
+    // final fragment color
+    fragmentColor = vec4(
+        Ia + 
+        Id * visibility +  
+        Is * visibility +
+        Ia2 +
+        Id2 * visibility +
+        Is2 * visibility
+        );
+}
+

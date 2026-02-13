@@ -36,22 +36,23 @@ RetroSearch is a 3D adventure game with a retro pixel-art style, built using **C
 
 ## Folder Structure
 RetroSearch/
-├─ common/ # Common classes (Camera, Shader, Model, Texture, Light, Skeleton, Utils)
-├─ external/ # External libraries (GLEW, GLFW, GLM, SOIL, TinyOBJ, TinyXML2)
-├─ docs/ # Reports / video preview
-├─ RetroSearch/ # Game source code and shaders
-│ ├─ main.cpp
-│ ├─ Door.cpp/h
-│ ├─ Key.cpp/h
-│ ├─ Lock.cpp/h
-│ ├─ Pavement.cpp/h
-│ ├─ Building.cpp/h
-│ ├─ Depth.vertexshader / Depth.fragmentshader
-│ ├─ ShadowMapping.vertexshader / ShadowMapping.fragmentshader
-│ └─ textures/
-├─ CMakeLists.txt # Main CMake
-├─ README.md 
-├─ BUILDING.md 
+- common/ # Common classes (Camera, Shader, Model, Texture, Light, Skeleton, Utils)
+- external/ # External libraries (GLEW, GLFW, GLM, SOIL, TinyOBJ, TinyXML2)
+- docs/ # Reports / video preview
+- RetroSearch/ # Game source code and shaders
+  - main.cpp
+  - Door.cpp/h
+  - Key.cpp/h
+  - Lock.cpp/h
+  - Pavement.cpp/h
+  - Building.cpp/h
+  - Depth.vertexshader / Depth.fragmentshader
+  - ShadowMapping.vertexshader / ShadowMapping.fragmentshader
+  - textures/
+  - objects/
+- CMakeLists.txt # Main CMake
+- README.md 
+- BUILDING.md 
 
 ---
 

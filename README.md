@@ -9,8 +9,8 @@ RetroSearch is a 3D adventure game with a retro pixel-art style, built using **C
 - **Objective:** Collect keys and unlock doors to progress through the level.  
 - **Controls:**  
   - Move: `W` / `A` / `S` / `D`  
-  - Interact / Open: `E`  
-  - Restart: `R`  
+  - Return to starting point : `SPACE`
+  - FoV change: `UP` / `DOWN`   
   - Camera: Free movement with the mouse  
 
 - **Visual Style:**  
